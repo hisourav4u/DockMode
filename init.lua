@@ -1,6 +1,6 @@
 --  External-monitor automation
 --  On external display CONNECT:  invert scrolling (non-natural) + tile 4 windows to the corners.
---  On DISCONNECT:                restore scrolling to normal.
+--  On DISCONNECT:                restore natural scrolling + maximize all open windows.
 --  Manual re-tile hotkey:        Cmd+Alt+Ctrl+T
 --  Requires Hammerspoon with Accessibility permission.
 
@@ -88,6 +88,35 @@ function tileCorners()  -- global so it's callable from the hotkey and `hs -c`
   attempt()
 end
 
+-- Some apps (Chromium/Electron-based: Slack, Brave, Chrome, VS Code, ...) turn on the AX
+-- "enhanced user interface" attribute, which makes setFrame/maximize silently no-op or
+-- resize to the wrong size. Temporarily clear it around the resize, then restore it.
+local function withoutEnhancedUI(app, fn)
+  local ax = hs.axuielement.applicationElement(app)
+  local was = ax and ax.AXEnhancedUserInterface
+  if was then ax.AXEnhancedUserInterface = false end
+  fn()
+  if was then ax.AXEnhancedUserInterface = true end
+end
+
+-- Maximize every visible standard window (used when we drop back to the built-in display,
+-- so the quarter-tiled windows from docking get restored to full size). Native full-screen
+-- windows already fill the screen, so they're left alone. NOTE: macOS only lets us resize
+-- windows on the *active* Space; windows parked on other Spaces can't be touched from here.
+function maximizeAll()  -- global so it's callable from `hs -c`
+  local function pass()
+    for _, win in ipairs(hs.window.allWindows()) do
+      if win:isStandard() and win:isVisible() and not win:isMinimized() and not win:isFullScreen() then
+        withoutEnhancedUI(win:application(), function()
+          win:setFrame(win:screen():frame(), 0)  -- 0 = no animation
+        end)
+      end
+    end
+  end
+  pass()
+  hs.timer.doAfter(0.4, pass)  -- retry: windows resize late while migrating between displays
+end
+
 -- React to display changes.
 local externalOn = nil
 function onDisplayChange()  -- global for debugging
@@ -100,7 +129,8 @@ function onDisplayChange()  -- global for debugging
     hs.alert.show("🖥  External display: scrolling inverted + tiling")
   else
     setScroll(false)
-    hs.alert.show("💻  Back to built-in: scrolling normal")
+    hs.timer.doAfter(1.0, maximizeAll)  -- let windows migrate back, then fill the screen
+    hs.alert.show("💻  Back to built-in: scrolling normal + windows maximized")
   end
 end
 
