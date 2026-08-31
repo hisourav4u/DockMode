@@ -1,6 +1,6 @@
 --  External-monitor automation
 --  On external display CONNECT:  invert scrolling (non-natural) + tile 4 windows to the corners.
---  On DISCONNECT:                restore natural scrolling + maximize all open windows.
+--  On DISCONNECT:                restore natural scrolling + full-screen all open windows.
 --  Manual re-tile hotkey:        Cmd+Alt+Ctrl+T
 --  Requires Hammerspoon with Accessibility permission.
 
@@ -88,33 +88,20 @@ function tileCorners()  -- global so it's callable from the hotkey and `hs -c`
   attempt()
 end
 
--- Some apps (Chromium/Electron-based: Slack, Brave, Chrome, VS Code, ...) turn on the AX
--- "enhanced user interface" attribute, which makes setFrame/maximize silently no-op or
--- resize to the wrong size. Temporarily clear it around the resize, then restore it.
-local function withoutEnhancedUI(app, fn)
-  local ax = hs.axuielement.applicationElement(app)
-  local was = ax and ax.AXEnhancedUserInterface
-  if was then ax.AXEnhancedUserInterface = false end
-  fn()
-  if was then ax.AXEnhancedUserInterface = true end
-end
-
--- Maximize every visible standard window (used when we drop back to the built-in display,
--- so the quarter-tiled windows from docking get restored to full size). Native full-screen
--- windows already fill the screen, so they're left alone. NOTE: macOS only lets us resize
--- windows on the *active* Space; windows parked on other Spaces can't be touched from here.
-function maximizeAll()  -- global so it's callable from `hs -c`
+-- Put every visible standard window back into native full-screen (green-button; each app on
+-- its own Space) when we drop back to the built-in display — the state they were in before
+-- docking pulled them out to tile. NOTE: macOS only lets us drive windows on the *active*
+-- Space, so windows parked on other Spaces can't be toggled from here.
+function fullscreenAll()  -- global so it's callable from `hs -c`
   local function pass()
     for _, win in ipairs(hs.window.allWindows()) do
       if win:isStandard() and win:isVisible() and not win:isMinimized() and not win:isFullScreen() then
-        withoutEnhancedUI(win:application(), function()
-          win:setFrame(win:screen():frame(), 0)  -- 0 = no animation
-        end)
+        win:setFullScreen(true)
       end
     end
   end
   pass()
-  hs.timer.doAfter(0.4, pass)  -- retry: windows resize late while migrating between displays
+  hs.timer.doAfter(0.6, pass)  -- retry: windows appear late while migrating between displays
 end
 
 -- React to display changes.
@@ -129,8 +116,8 @@ function onDisplayChange()  -- global for debugging
     hs.alert.show("🖥  External display: scrolling inverted + tiling")
   else
     setScroll(false)
-    hs.timer.doAfter(1.0, maximizeAll)  -- let windows migrate back, then fill the screen
-    hs.alert.show("💻  Back to built-in: scrolling normal + windows maximized")
+    hs.timer.doAfter(1.0, fullscreenAll)  -- let windows migrate back, then full-screen them
+    hs.alert.show("💻  Back to built-in: scrolling normal + windows full-screen")
   end
 end
 

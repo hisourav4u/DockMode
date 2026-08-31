@@ -11,8 +11,8 @@ On external-display **connect**:
 - **Disables natural scrolling** live (so a mouse feels right), reversed instantly on unplug.
 - **Tiles four apps into the corners** of the external screen, launching any that are not open.
 
-On **disconnect**: scrolling goes back to normal, and every visible window is maximized to
-fill the built-in screen (so the corner-tiled apps snap back to full size).
+On **disconnect**: scrolling goes back to normal, and every visible window is sent back to
+native full-screen (each app on its own Space) — the state they were in before docking.
 
 Manual re-tile anytime: **Cmd+Alt+Ctrl+T**.
 
@@ -74,9 +74,8 @@ external), so it works in clamshell mode too.
   full-screen-exit animations plus retries). That is intended.
 - Those apps leave their dedicated full-screen Spaces to be tiled. Unavoidable if you want
   them in the corners.
-- On disconnect, maximize only reaches windows on the **active** Space (a macOS limit) and
-  skips native full-screen windows, which already fill the screen. Windows parked on other
-  Spaces stay as they are.
+- On disconnect, the full-screen restore only reaches windows on the **active** Space (a
+  macOS limit); windows parked on other Spaces stay as they are.
 
 ## Licence
 
