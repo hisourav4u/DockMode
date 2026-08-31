@@ -90,18 +90,45 @@ end
 
 -- Put every visible standard window back into native full-screen (green-button; each app on
 -- its own Space) when we drop back to the built-in display — the state they were in before
--- docking pulled them out to tile. NOTE: macOS only lets us drive windows on the *active*
--- Space, so windows parked on other Spaces can't be toggled from here.
+-- docking pulled them out to tile.
+--
+-- Native full-screen is unavoidably sequential: setFullScreen(true) moves the window to a new
+-- Space and switches focus there, which orphans every other window (macOS can only drive the
+-- active Space). So we full-screen one window, jump back to the desktop Space, then do the
+-- next — one at a time, with pauses for the Space-switch animation.
+local function desktopSpace()
+  local uuid = hs.screen.primaryScreen():getUUID()
+  for _, sid in ipairs(hs.spaces.spacesForScreen(uuid) or {}) do
+    if hs.spaces.spaceType(sid) == "user" then return sid end
+  end
+end
 function fullscreenAll()  -- global so it's callable from `hs -c`
-  local function pass()
-    for _, win in ipairs(hs.window.allWindows()) do
-      if win:isStandard() and win:isVisible() and not win:isMinimized() and not win:isFullScreen() then
-        win:setFullScreen(true)
+  if not hs.spaces then hs.alert.show("hs.spaces unavailable"); return end
+  local desktop = desktopSpace()
+  if not desktop then return end
+  hs.spaces.gotoSpace(desktop)
+  hs.timer.doAfter(0.6, function()
+    local wins = {}
+    for _, w in ipairs(hs.window.allWindows()) do
+      if w:isStandard() and w:isVisible() and not w:isMinimized() and not w:isFullScreen() then
+        wins[#wins + 1] = w
       end
     end
-  end
-  pass()
-  hs.timer.doAfter(0.6, pass)  -- retry: windows appear late while migrating between displays
+    local i = 0
+    local function step()
+      i = i + 1
+      local w = wins[i]
+      if not w then hs.spaces.gotoSpace(desktop); return end  -- done: land back on the desktop
+      if w:isFullScreen() then step(); return end
+      w:focus()
+      w:setFullScreen(true)
+      hs.timer.doAfter(1.3, function()          -- wait out the full-screen animation
+        hs.spaces.gotoSpace(desktop)            -- return so the next window is reachable
+        hs.timer.doAfter(0.7, step)
+      end)
+    end
+    step()
+  end)
 end
 
 -- React to display changes.
